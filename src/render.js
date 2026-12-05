@@ -1,6 +1,8 @@
 'use strict';
 const { asset, responsiveImage } = require('./assets');
 const LOGO = '/static/img/logo.png';
+const LOGO_SIZES = '(max-width: 360px) 128px, (max-width: 600px) 145px, 150px';
+const logo = href => `<a class="brand" href="${href}" aria-label="Prevolant home"><img src="${asset(LOGO)}"${responsiveImage(LOGO, LOGO_SIZES, [160, 320])} alt="Prevolant" width="700" height="167"></a>`;
 const contactSuccess = 'Thank you! Your message has been received. We will get back to you soon.';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -24,16 +26,29 @@ function render(c, opts) {
   const s = c.settings, h = c.hero, a = c.about, sv = c.services, ind = c.industries, w = c.work, y = c.why, p = c.process, t = c.team, ct = c.contact;
   const ld = { '@context': 'https://schema.org', '@type': 'Organization', name: 'Prevolant Software Services & Consultancy', url: siteUrl, logo: siteUrl + '/static/img/logo.png', email: s.email, telephone: s.phones[0], address: { '@type': 'PostalAddress', addressLocality: 'Kolhapur', addressRegion: 'Maharashtra', addressCountry: 'IN' }, sameAs: [s.linkedin, s.instagram].filter(Boolean) };
   const links = [['#top', 'Home'], ['#about', 'About'], ['#services', 'Services'], ['#work', 'Work'], ['#team', 'Team']];
-  const svcNames = sv.items.map(i => i.title);
-  const raw = svcNames.length;
+  const serviceIds = new Set();
+  const servicesWithIds = sv.items.map(item => {
+    const slug = item.title.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase().match(/[a-z0-9]+/g)?.join('-') || 'offering';
+    const base = 'service-' + slug;
+    let id = base;
+    for (let suffix = 2; serviceIds.has(id); suffix++) id = base + '-' + suffix;
+    serviceIds.add(id);
+    return { ...item, id };
+  });
+  const anchor = ([href, label]) => `<a href="${href}">${esc(label)}</a>`;
+  const serviceLinks = servicesWithIds.map(item => anchor(['#' + item.id, item.title])).join('');
+  const mobileLinks = [...links, ['#process', 'How we work'], ['#contact', 'Contact']];
+  const servicesMenu = serviceLinks ? `<details><summary>Our services</summary>${serviceLinks}</details>` : '';
 
-  const nav = `<nav class="top" id="nav"><div class="nb"><a href="#top" aria-label="Prevolant home"><img src="${asset(LOGO)}"${responsiveImage(LOGO, '150px', [160, 320])} alt="Prevolant" width="150" height="34"></a>
-<div class="links"><a href="#top">Home</a><a href="#about">About</a><div class="dd"><a href="#services">Services</a><div class="pn">${svcNames.map(n => `<a href="#services">${esc(n)}</a>`).join('')}</div></div><a href="#work">Work</a><a href="#team">Team</a></div>
-<a class="btn" href="#contact">Hire us ${ARW}</a>
-<button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span></button></div></nav>
-<div class="mnav" id="mnav" role="dialog" aria-label="Menu" inert>${links.map(l => `<a href="${l[0]}">${l[1]}</a>`).join('')}
-<details><summary>Our services</summary>${svcNames.map(n => `<a href="#services">${esc(n)}</a>`).join('')}</details><a href="#contact">Contact</a>
-<div class="mf">${s.phones.map(p => `<a href="${tel(p)}">${esc(p)}</a>`).join('<br>')}<br><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></div></div>`;
+  const nav = `<nav class="top" id="nav" aria-label="Main navigation"><div class="nb">${logo('#top')}
+<div class="links">${links.map(link => link[0] === '#services' && serviceLinks
+    ? `<div class="dd">${anchor(link)}<div class="pn">${serviceLinks}</div></div>`
+    : anchor(link)).join('')}</div>
+<a class="btn nav-cta" href="#contact">Hire us ${ARW}</a>
+<button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span></button>
+<noscript><details class="native-menu"><summary>Menu</summary><div>${mobileLinks.map(anchor).join('')}</div></details></noscript></div></nav>
+<nav class="mnav" id="mnav" aria-label="Mobile navigation" inert>${mobileLinks.map(link => anchor(link) + (link[0] === '#services' ? servicesMenu : '')).join('')}
+<div class="mf">${s.phones.map(p => `<a href="${tel(p)}">${esc(p)}</a>`).join('<br>')}<br><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></div></nav>`;
 
   const rail = `<div class="rail l"><span>Follow us</span><i></i>${s.linkedin ? `<a href="${esc(s.linkedin)}" target="_blank" rel="noopener" aria-label="LinkedIn">Li.</a>` : ''}${s.instagram ? `<a href="${esc(s.instagram)}" target="_blank" rel="noopener" aria-label="Instagram">Ig.</a>` : ''}</div>
 <a class="rail r" href="#top" aria-label="Scroll to top"><span>Scroll to top</span><i></i></a>
@@ -46,16 +61,16 @@ ${s.whatsapp ? `<a class="wa" href="https://wa.me/${esc(s.whatsapp)}" target="_b
 
   const about = `<section class="sec ab" id="about"><div class="gw" id="g2" aria-hidden="true">${esc(a.giant)}</div><div class="wrap ag">
 <svg class="rv" viewBox="0 0 420 340" role="img" aria-label="Illustration of a developer workspace" style="width:100%;max-width:480px"><rect x="40" y="40" width="250" height="170" rx="14" fill="#fff" stroke="#0D0F12" stroke-width="3"/><rect x="40" y="40" width="250" height="30" rx="14" fill="#1284ff"/><g stroke="#0D0F12" stroke-width="5" stroke-linecap="round" opacity=".7"><path d="M62 98h110M62 120h150M62 142h90M62 164h130"/></g><rect x="196" y="120" width="74" height="54" rx="10" fill="#1284ff"/><path d="M222 135l-12 12 12 12M244 135l12 12-12 12" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M165 210v34M115 250h100" stroke="#0D0F12" stroke-width="4" stroke-linecap="round"/><rect x="20" y="262" width="380" height="8" rx="4" fill="#0D0F12"/><g class="fl"><rect x="300" y="60" width="96" height="62" rx="14" fill="#0D0F12"/><path d="M322 82l24 0M322 98h48" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g><g class="fl" style="animation-delay:-2s"><circle cx="352" cy="190" r="32" fill="#1284ff"/><path d="M340 202l24-24M346 178h18v18" stroke="#0D0F12" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
-<div><span class="eb rv">${esc(a.eyebrow)}</span><h2 data-split>${esc(a.headline)}</h2><p class="lead rv">${esc(a.body)}</p><a class="cb rv" href="#services">${esc(a.button)}</a></div></div></section>`;
+<div><span class="eb rv">${esc(a.eyebrow)}</span><h2 data-split>${esc(a.headline)}</h2><p class="lead rv">${esc(a.body)}</p><a class="cb rv" href="#team">${esc(a.button)}</a></div></div></section>`;
 
-  const services = `<section class="sec dk" id="services"><div class="wrap"><h2 data-split style="max-width:900px">${esc(sv.heading)}</h2><div style="margin-top:70px">
-${sv.items.map((i, n) => `<div class="row rv"><small>${pad(n + 1)}</small><b>${esc(i.title)}${i.popular ? '<span class="pop">POPULAR</span>' : ''}</b><p>${esc(i.desc)}</p></div>`).join('\n')}</div>
-<p class="rv" style="text-align:center;margin:44px 0 110px">${esc(sv.closing)} <a href="#contact" style="text-decoration:underline;text-underline-offset:4px;font-weight:700">${esc(sv.closingLink)}</a></p>
-<h2 data-split style="font-size:clamp(30px,4vw,52px);text-align:center;max-width:680px;margin:0 auto">${esc(ind.heading)}</h2>
+  const services = `<section class="sec dk" id="services"><div class="wrap"><h2 data-split style="max-width:900px">${esc(sv.heading)}</h2><div class="service-list">
+${servicesWithIds.map((i, n) => `<div class="row rv" id="${i.id}"><small>${pad(n + 1)}</small><b>${esc(i.title)}${i.popular ? '<span class="pop">POPULAR</span>' : ''}</b><p>${esc(i.desc)}</p></div>`).join('\n')}</div>
+<p class="rv service-contact">${esc(sv.closing)} <a href="#contact" style="text-decoration:underline;text-underline-offset:4px;font-weight:700">${esc(sv.closingLink)}</a></p>
+<h2 data-split class="industries-heading">${esc(ind.heading)}</h2>
 <div class="ind">${ind.items.map((i, n) => `<div class="rv"><small>${pad(n + 1)}</small>${esc(i)}</div>`).join('')}</div></div></section>
 <section class="mq" aria-hidden="true"><div id="mq">${esc(c.marquee.text)} ${esc(c.marquee.text)}</div></section>`;
 
-  const work = `<section class="sec" id="work" style="padding-top:40px"><div class="wrap"><span class="eb rv">${esc(w.eyebrow)}</span><h2 data-split>${esc(w.heading)}</h2>
+  const work = `<section class="sec work" id="work"><div class="wrap"><span class="eb rv">${esc(w.eyebrow)}</span><h2 data-split>${esc(w.heading)}</h2>
 ${w.projects.map(pr => `<div class="pj"><div class="fr rv" data-tilt><div class="tb"><i></i><i></i><i></i></div><div class="ph"><img src="${esc(asset(pr.image))}"${responsiveImage(pr.image, '(max-width: 900px) calc(100vw - 56px), 560px', [480, 1000])} alt="${esc(pr.title)} screenshot" loading="lazy" width="1000" height="563"></div></div>
 <div class="rv"><span class="eb">${esc(pr.category)}</span><h3>${esc(pr.title)}</h3><p>${esc(pr.desc)}</p><div class="chips">${pr.chips.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div></div>`).join('\n')}
 ${w.dev.length ? `<div class="dv rv"><span class="eb">${esc(w.devLabel)}</span><div class="chips">${w.dev.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>` : ''}</div></section>`;
@@ -65,10 +80,10 @@ ${w.dev.length ? `<div class="dv rv"><span class="eb">${esc(w.devLabel)}</span><
 <div class="tc rv">${y.tech.map(x => `<span>${esc(x)}</span>`).join('')}</div></div></section>`;
 
   const process = `<section class="sec" id="process"><div class="wrap"><span class="eb rv">${esc(p.eyebrow)}</span><h2 data-split>${esc(p.heading)}</h2>
-<div class="ps" id="ps"><div class="ln"><i id="ln"></i></div>${p.steps.map((x, n) => `<div class="st"><em>${n + 1}</em><b>${esc(x.title)}</b><p>${esc(x.desc)}</p></div>`).join('')}</div></div></section>`;
+<div class="ps" id="ps" role="list" style="--steps:${Math.max(1, p.steps.length)}"><div class="ln" aria-hidden="true"><i id="ln"></i></div>${p.steps.map((x, n) => `<div class="st" role="listitem"><em>${n + 1}</em><b>${esc(x.title)}</b><p>${esc(x.desc)}</p></div>`).join('')}</div></div></section>`;
 
-  const team = `<section class="sec" id="team" style="padding-top:0"><div class="wrap"><span class="eb rv">${esc(t.eyebrow)}</span><h2 data-split>${esc(t.heading)}</h2>
-<div class="cg" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${t.members.map((m, n) => `<div class="tm rv"${d(n)}><div class="av">${m.photo ? `<img src="${esc(asset(m.photo))}"${responsiveImage(m.photo, '(max-width: 600px) 92vw, 230px', [240, 400])} alt="${esc(m.name)}, ${esc(m.role)}" loading="lazy" width="460" height="460">` : ''}</div><b>${esc(m.name)}</b><span>${esc(m.role)}</span><p>${esc(m.focus)}</p></div>`).join('')}</div></div></section>`;
+  const team = `<section class="sec team" id="team"><div class="wrap"><span class="eb rv">${esc(t.eyebrow)}</span><h2 data-split>${esc(t.heading)}</h2>
+<div class="cg team-grid">${t.members.map((m, n) => `<div class="tm rv"${d(n)}><div class="av">${m.photo ? `<img src="${esc(asset(m.photo))}"${responsiveImage(m.photo, '(max-width: 359px) calc(100vw - 36px), (max-width: 600px) calc(50vw - 25px), 230px', [240, 400])} alt="${esc(m.name)}, ${esc(m.role)}" loading="lazy" width="460" height="460">` : ''}</div><b>${esc(m.name)}</b><span>${esc(m.role)}</span><p>${esc(m.focus)}</p></div>`).join('')}</div></div></section>`;
 
   const footer = `<footer class="ft" id="footer"><div class="gz" id="gz"><div class="bg" id="bg"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><path id="cp" d="M60,60 m-47,0 a47,47 0 1,1 94,0 a47,47 0 1,1 -94,0"/></defs><text font-size="9" font-weight="700" fill="#0D0F12"><textPath href="#cp" textLength="290" lengthAdjust="spacing">PREVOLANT • SOFTWARE &amp; CONSULTANCY • KOLHAPUR •</textPath></text></svg><div class="ct" aria-hidden="true">↗</div></div>
 <div class="gw" id="g3" aria-hidden="true">work <span>together</span></div></div>
@@ -85,14 +100,14 @@ ${w.dev.length ? `<div class="dv rv"><span class="eb">${esc(w.devLabel)}</span><
 <div class="fb"><nav aria-label="Footer"><a href="#top">Home</a><a href="#about">About</a><a href="#services">Services</a><a href="#work">Work</a><a href="#contact">Contact</a><a href="/privacy">Privacy</a></nav><span>${esc(s.footerText)}</span></div></div></footer>`;
 
   const banner = preview ? '<div style="position:fixed;z-index:99;left:50%;bottom:16px;transform:translateX(-50%);background:#ffe433;color:#111;font:700 13px Inter,sans-serif;padding:8px 16px;border-radius:99px">DRAFT PREVIEW – not public</div>' : '';
-  return head(siteUrl, s.seoTitle, s.seoDesc) + `<body><div id="bar"></div>${nav}${rail}${hero}${about}${services}${work}${why}${process}${team}${footer}${banner}
+  return head(siteUrl, s.seoTitle, s.seoDesc) + `<body><div id="bar"></div>${nav}${rail}<main id="main-content">${hero}${about}${services}${work}${why}${process}${team}</main>${footer}${banner}
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
 <script src="${asset('/static/site.js')}" defer></script></body></html>`;
 }
 
 function simplePage(siteUrl, title, bodyHtml, pagePath, noindex = true) {
-  return head(siteUrl, title + ' – Prevolant', title, noindex ? '<meta name="robots" content="noindex">' : '', pagePath) + `<body style="background:#fdfeff"><nav class="top sc"><div class="nb"><a href="/" aria-label="Prevolant home"><img src="${asset(LOGO)}"${responsiveImage(LOGO, '150px', [160, 320])} alt="Prevolant" width="150" height="34"></a><a class="btn" href="/">Back to home ${ARW}</a></div></nav>
-<main class="wrap" style="padding:150px 28px 100px;max-width:820px;position:relative;z-index:1">${bodyHtml}</main></body></html>`;
+  return head(siteUrl, title + ' – Prevolant', title, noindex ? '<meta name="robots" content="noindex">' : '', pagePath) + `<body style="background:#fdfeff"><nav class="top sc" aria-label="Main navigation"><div class="nb">${logo('/')}<a class="btn nav-cta" href="/">Back to home ${ARW}</a></div></nav>
+<main class="wrap simple-page">${bodyHtml}</main></body></html>`;
 }
 const notFound = (s, u) => simplePage(u, 'Page not found', '<span class="eb">404</span><h1 style="font-size:clamp(40px,7vw,80px)">This page doesn’t exist.</h1><p class="lead">The page you are looking for may have moved. Head back to the homepage.</p>');
 const privacy = (s, u, months) => simplePage(u, 'Privacy notice', `<span class="eb">Privacy</span><h1 style="font-size:clamp(36px,6vw,64px)">Privacy notice</h1>

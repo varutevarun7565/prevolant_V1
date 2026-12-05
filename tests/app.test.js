@@ -87,6 +87,21 @@ test('public site: renders content, security headers, hidden admin, 404s', async
   } finally { x.done(); }
 });
 
+test('public navigation has valid section links and distinct service destinations', () => {
+  const { render } = require('../src/render');
+  const { DEFAULTS } = require('../src/content');
+  const content = structuredClone(DEFAULTS);
+  content.services.items.push({ ...content.services.items[0] });
+  const html = render(content, { siteUrl: 'https://prevolant.example' });
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  const fragments = new Set([...html.matchAll(/ href="#([^"]+)"/g)].map(match => match[1]));
+  for (const id of fragments) assert.ok(ids.includes(id), 'Missing anchor ' + id);
+  const serviceDestinations = [...fragments].filter(id => id.startsWith('service-'));
+  assert.equal(serviceDestinations.length, content.services.items.length);
+  assert.match(html, /class="native-menu"/);
+});
+
 test('contact form: validation, honeypot, origin check, stored encrypted', async () => {
   const x = await boot(); const c = x.mk();
   try {

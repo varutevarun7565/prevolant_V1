@@ -4,42 +4,63 @@
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = value => Math.max(0, Math.min(1, value));
 
-  const burger = $('#burger'), menu = $('#mnav');
+  const root = document.documentElement;
+  const mobileLayout = matchMedia('(max-width: 900px)');
+  const nav = $('#nav'), burger = $('#burger'), menu = $('#mnav');
   const background = [...document.body.children].filter(element =>
-    element !== menu && element !== $('#nav') && element.tagName !== 'SCRIPT');
-  const navItems = [...$('#nav .nb').children].filter(element => element !== burger);
+    element !== menu && element !== nav && element.tagName !== 'SCRIPT');
   const menuOpen = () => burger.getAttribute('aria-expanded') === 'true';
   function setMenu(open, restoreFocus = true) {
     menu.classList.toggle('open', open);
     menu.inert = !open;
     burger.setAttribute('aria-expanded', String(open));
     burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    document.body.classList.toggle('lock', open);
-    for (const element of [...background, ...navItems]) element.inert = open;
+    root.classList.toggle('menu-open', open);
+    for (const element of background) element.inert = open;
     if (open) {
+      menu.scrollTop = 0;
       requestAnimationFrame(() => {
-        if (menuOpen()) menu.querySelector('a').focus();
+        if (menuOpen()) menu.querySelector('a').focus({ preventScroll: true });
       });
-    } else if (restoreFocus) burger.focus();
+    } else if (restoreFocus) burger.focus({ preventScroll: true });
   }
   burger.addEventListener('click', () => setMenu(!menuOpen()));
-  menu.addEventListener('click', event => {
-    const link = event.target.closest('a');
-    if (!link) return;
-    setMenu(false);
-    if (link.hash && link.getAttribute('href').startsWith('#')) {
-      const target = document.getElementById(link.hash.slice(1));
-      if (target) {
-        target.setAttribute('tabindex', '-1');
-        target.focus({ preventScroll: true });
-      }
+
+  // Scroll after the overlay unlocks. This keeps in-app browsers from ignoring
+  // a fragment jump while the page is still locked or focusing the header again.
+  let anchorFrame = 0;
+  document.addEventListener('click', event => {
+    if (!mobileLayout.matches || event.defaultPrevented || event.button !== 0 ||
+      event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const link = event.target.closest('a[href^="#"]');
+    if (!link) {
+      if (menuOpen() && event.target.closest('#mnav a')) setMenu(false, false);
+      return;
     }
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    if (menuOpen()) setMenu(false, false);
+    if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+    cancelAnimationFrame(anchorFrame);
+    anchorFrame = requestAnimationFrame(() => {
+      const heading = target.querySelector('h1,h2,h3') || target;
+      heading.setAttribute('tabindex', '-1');
+      heading.focus({ preventScroll: true });
+      const top = window.scrollY + target.getBoundingClientRect().top;
+      const offset = nav.getBoundingClientRect().bottom + 16;
+      window.scrollTo(0, Math.max(0, top - offset));
+    });
   });
   document.addEventListener('keydown', event => {
     if (!menuOpen()) return;
-    if (event.key === 'Escape') setMenu(false);
+    if (event.key === 'Escape') {
+      setMenu(false);
+      return;
+    }
     if (event.key !== 'Tab') return;
-    const focusable = [burger, ...menu.querySelectorAll('a, summary')].filter(element => element.getClientRects().length);
+    const focusable = [...nav.querySelectorAll('.brand,.nav-cta,button'), ...menu.querySelectorAll('a,summary')]
+      .filter(element => element.getClientRects().length);
     const first = focusable[0], last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
@@ -49,13 +70,24 @@
       first.focus();
     }
   });
-  matchMedia('(max-width: 900px)').addEventListener('change', event => {
+  mobileLayout.addEventListener('change', event => {
     if (!event.matches && menuOpen()) {
       setMenu(false, false);
-      navItems[0].focus();
+      nav.querySelector('.brand').focus({ preventScroll: true });
     }
   });
-  document.documentElement.classList.add('menu-ready');
+  addEventListener('popstate', () => {
+    if (menuOpen()) setMenu(false, false);
+  });
+  root.classList.add('menu-ready');
+
+  const whatsapp = $('.wa');
+  if (whatsapp && 'IntersectionObserver' in window) {
+    const contactVisibility = new IntersectionObserver(([entry]) => {
+      whatsapp.classList.toggle('near-contact', entry.isIntersecting);
+    }, { threshold: .05 });
+    contactVisibility.observe($('#contact'));
+  }
 
   const form = $('#fm'), status = $('#ok'), submit = $('#sb'), challenge = $('.cf-turnstile');
   let challengeLoading = false;
@@ -157,7 +189,7 @@
   });
   const visible = new Set([hero]);
   let updateFrame = 0;
-  const nav = $('#nav'), progressBar = $('#bar'), aboutWord = $('#g2'), marqueeWord = $('#mq');
+  const progressBar = $('#bar'), aboutWord = $('#g2'), marqueeWord = $('#mq');
   const footerWord = $('#g3'), processLine = $('#ln');
   const progress = rect => clamp((innerHeight - rect.top) / (innerHeight + rect.height));
   function scheduleUpdate() {
@@ -165,22 +197,23 @@
   }
   function update() {
     updateFrame = 0;
-    const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
-    const aboutProgress = !reducedMotion && visible.has(about) ? progress(about.getBoundingClientRect()) : null;
-    const marqueeProgress = !reducedMotion && visible.has(marquee) ? progress(marquee.getBoundingClientRect()) : null;
-    const footerProgress = !reducedMotion && visible.has(footer) ? progress(footer.getBoundingClientRect()) : null;
-    const rect = !reducedMotion && visible.has(process) ? process.getBoundingClientRect() : null;
-    const processProgress = rect ? clamp((innerHeight * .85 - rect.top) / (rect.height + innerHeight * .2)) : null;
-    progressBar.style.transform = 'scaleX(' + (max > 0 ? y / max : 0) + ')';
+    const y = scrollY, max = root.scrollHeight - innerHeight;
+    progressBar.style.transform = 'scaleX(' + (max > 0 ? clamp(y / max) : 0) + ')';
     nav.classList.toggle('sc', y > 40);
-    if (reducedMotion) return;
+    if (reducedMotion || mobileLayout.matches) return;
+
+    const aboutProgress = visible.has(about) ? progress(about.getBoundingClientRect()) : null;
+    const marqueeProgress = visible.has(marquee) ? progress(marquee.getBoundingClientRect()) : null;
+    const footerProgress = visible.has(footer) ? progress(footer.getBoundingClientRect()) : null;
+    const rect = visible.has(process) ? process.getBoundingClientRect() : null;
+    const processProgress = rect ? clamp((innerHeight * .85 - rect.top) / (rect.height + innerHeight * .2)) : null;
     if (visible.has(hero)) heroWord.style.transform = `translate(calc(-50% + ${-y * .16}px),calc(-50% + ${y * .08}px))`;
     if (aboutProgress !== null) aboutWord.style.transform = `translateX(${30 - aboutProgress * 60}%)`;
     if (marqueeProgress !== null) marqueeWord.style.transform = `translateX(${8 - marqueeProgress * 52}%)`;
     if (footerProgress !== null) footerWord.style.transform = `translateX(${14 - footerProgress * 24}%)`;
     if (processProgress !== null) {
       processLine.style.transform = `scaleX(${processProgress})`;
-      steps.forEach((step, index) => step.classList.toggle('on', processProgress > index / 5 + .03));
+      steps.forEach((step, index) => step.classList.toggle('on', processProgress > index / steps.length + .03));
     }
   }
   addEventListener('scroll', scheduleUpdate, { passive: true });
@@ -206,7 +239,17 @@
         reveals.unobserve(entry.target);
       }
     }, { threshold: .15, rootMargin: '0px 0px -6% 0px' });
-    document.documentElement.classList.add('reveal');
+    const updateMotionLayout = () => {
+      root.classList.toggle('reveal', !mobileLayout.matches);
+      if (mobileLayout.matches) {
+        for (const element of [heroWord, aboutWord, marqueeWord, footerWord]) element.style.transform = '';
+        processLine.style.transform = 'scaleX(1)';
+        steps.forEach(step => step.classList.add('on'));
+      }
+      scheduleUpdate();
+    };
+    mobileLayout.addEventListener('change', updateMotionLayout);
+    updateMotionLayout();
     all('.rv,[data-split]').forEach(element => reveals.observe(element));
     setTimeout(() => $('h1').classList.add('in'), 150);
 
@@ -233,7 +276,7 @@
         if (frame) return;
         frame = requestAnimationFrame(() => {
           frame = 0;
-          if (!document.hidden) draw(latest);
+          if (!document.hidden && !mobileLayout.matches) draw(latest);
         });
       });
       element.addEventListener('pointerleave', () => {
